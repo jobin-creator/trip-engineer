@@ -1,13 +1,32 @@
 // ---------------------------------------------------------------------------
 // Rate limiter
 // ---------------------------------------------------------------------------
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
+
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 export const RATE_LIMIT_MAX_REQUESTS = 5;
 
 type RateLimitEntry = { count: number; windowStart: number };
 export const rateLimitMap = new Map<string, RateLimitEntry>();
 
-export function isRateLimited(ip: string): boolean {
+// Only construct the Upstash client when both env vars are present.
+// Absent under `npm test` (vitest.config.ts has no dotenv wiring) and in
+// local dev until Upstash credentials are added to .env.local — in both
+// cases we fall back to the in-memory limiter below.
+const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
+const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+const ratelimit =
+  upstashUrl && upstashToken
+    ? new Ratelimit({
+        redis: new Redis({ url: upstashUrl, token: upstashToken }),
+        limiter: Ratelimit.slidingWindow(RATE_LIMIT_MAX_REQUESTS, "15 m"),
+        prefix: "trip-engineer:ratelimit",
+      })
+    : null;
+
+function isRateLimitedInMemory(ip: string): boolean {
   const now = Date.now();
   const entry = rateLimitMap.get(ip);
   if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
@@ -17,6 +36,14 @@ export function isRateLimited(ip: string): boolean {
   if (entry.count >= RATE_LIMIT_MAX_REQUESTS) return true;
   entry.count++;
   return false;
+}
+
+export async function isRateLimited(ip: string): Promise<boolean> {
+  if (ratelimit) {
+    const { success } = await ratelimit.limit(ip);
+    return !success;
+  }
+  return isRateLimitedInMemory(ip);
 }
 
 // ---------------------------------------------------------------------------

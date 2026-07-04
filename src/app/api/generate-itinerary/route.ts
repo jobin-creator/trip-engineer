@@ -8,7 +8,20 @@ import { isRateLimited, buildPrompt, rateLimitMap } from "@/lib/routeUtils";
 
 const anthropic = new Anthropic();
 
-const STREAM_TIMEOUT_MS = 45 * 1000;
+// Observed generation speed on claude-sonnet-4-5 is ~33 tokens/sec for this
+// prompt style — a real 3-day request took 45s to produce ~1,500 of a
+// possible 4,096 tokens. These numbers keep worst-case generation time
+// under STREAM_TIMEOUT_MS even at a conservative ~25 tokens/sec.
+const BASE_MAX_TOKENS = 1400; // covers summary matrix, weather, getting-there
+const MAX_TOKENS_PER_DAY = 650; // per day-by-day detail section
+const MAX_TOKENS_CAP = 5000; // ceiling so trips >14 days can't blow the timeout
+
+const STREAM_TIMEOUT_MS = 200 * 1000;
+
+// Must exceed STREAM_TIMEOUT_MS with margin — Vercel hard-kills the function
+// at this many seconds, before our own graceful abort/error message can fire.
+// Hobby plan's hard ceiling is 300s, so this leaves ~40s of buffer.
+export const maxDuration = 260;
 
 // ---------------------------------------------------------------------------
 // POST /api/generate-itinerary
@@ -17,7 +30,7 @@ export async function POST(request: NextRequest) {
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
 
-  if (isRateLimited(ip)) {
+  if (await isRateLimited(ip)) {
     return new Response(
       JSON.stringify({ error: "Too many requests. Please wait 15 minutes before trying again." }),
       { status: 429, headers: { "Content-Type": "application/json" } }
@@ -85,10 +98,15 @@ export async function POST(request: NextRequest) {
       const timeout = setTimeout(() => abortController.abort(), STREAM_TIMEOUT_MS);
 
       try {
+        const maxTokens = Math.min(
+          BASE_MAX_TOKENS + MAX_TOKENS_PER_DAY * params.days,
+          MAX_TOKENS_CAP
+        );
+
         const anthropicStream = anthropic.messages.stream(
           {
             model: "claude-sonnet-4-5",
-            max_tokens: 4096,
+            max_tokens: maxTokens,
             messages: [{ role: "user", content: buildPrompt(params) }],
           },
           { signal: abortController.signal }
