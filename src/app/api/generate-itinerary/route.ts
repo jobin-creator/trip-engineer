@@ -8,6 +8,8 @@ import { isRateLimited, buildPrompt, rateLimitMap } from "@/lib/routeUtils";
 
 const anthropic = new Anthropic();
 
+const STREAM_TIMEOUT_MS = 45 * 1000;
+
 // ---------------------------------------------------------------------------
 // POST /api/generate-itinerary
 // ---------------------------------------------------------------------------
@@ -79,12 +81,18 @@ export async function POST(request: NextRequest) {
 
   const stream = new ReadableStream({
     async start(controller) {
+      const abortController = new AbortController();
+      const timeout = setTimeout(() => abortController.abort(), STREAM_TIMEOUT_MS);
+
       try {
-        const anthropicStream = anthropic.messages.stream({
-          model: "claude-sonnet-4-5",
-          max_tokens: 4096,
-          messages: [{ role: "user", content: buildPrompt(params) }],
-        });
+        const anthropicStream = anthropic.messages.stream(
+          {
+            model: "claude-sonnet-4-5",
+            max_tokens: 4096,
+            messages: [{ role: "user", content: buildPrompt(params) }],
+          },
+          { signal: abortController.signal }
+        );
 
         for await (const chunk of anthropicStream) {
           if (
@@ -96,12 +104,15 @@ export async function POST(request: NextRequest) {
         }
         controller.close();
       } catch (error) {
-        const message =
-          error instanceof Anthropic.APIError
+        const message = abortController.signal.aborted
+          ? "The itinerary took too long to generate. Please try again."
+          : error instanceof Anthropic.APIError
             ? `Anthropic API error: ${error.status}`
             : "An unexpected error occurred.";
         controller.enqueue(new TextEncoder().encode(`\n\nError: ${message}`));
         controller.close();
+      } finally {
+        clearTimeout(timeout);
       }
     },
   });

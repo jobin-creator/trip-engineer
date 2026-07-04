@@ -1,7 +1,8 @@
-# Trip Engineer — Project Brief
+# CLAUDE.md — Trip Engineer
 
-> Paste this into any AI assistant to get up to speed instantly.  
-> For full technical detail see `SPEC.md`.
+> This file is read automatically by Claude Code at session start.
+> Full spec lives in Specs/SPEC.md. Read that before making any changes.
+
 
 ---
 
@@ -41,6 +42,21 @@ An AI-powered travel itinerary web app. Users fill in a three-tab form describin
 | Rate limiting | In-memory Map | Replace with Upstash Redis before production |
 
 ---
+## Current state
+
+MVP is complete and working on both localhost and local network IP.
+
+- Three-tab form: Trip details, Your style, Travel info
+- Streaming itinerary generation via Anthropic SDK
+- Summary matrix table (Day × Morning/Afternoon/Evening)
+- Traveller style profile (group type, pace, atmosphere, dining, beverages, shopping, transport)
+- Date validation with hard error and soft mismatch warning
+- Dark mode, mobile responsive
+- 101 passing tests across 5 files (Vitest)
+- Husky pre-commit hook blocks commits on test failure
+- Business logic in src/lib/ — imported by both app and tests
+
+Full technical detail, architectural decisions, and Phase 2 roadmap in Specs/SPEC.md.
 
 ## Project structure
 
