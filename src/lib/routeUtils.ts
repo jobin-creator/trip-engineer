@@ -26,11 +26,18 @@ const ratelimit =
       })
     : null;
 
-function isRateLimitedInMemory(ip: string): boolean {
+// Separate buckets per endpoint — draft-itinerary and generate-itinerary each
+// get their own 5-per-15-min budget, keyed by "<bucket>:<ip>". This keeps the
+// expensive endpoint's abuse ceiling exactly where it was before the draft
+// flow existed, rather than the two sharing one counter and halving it.
+export type RateLimitBucket = "draft" | "generate";
+
+function isRateLimitedInMemory(bucket: RateLimitBucket, ip: string): boolean {
+  const key = `${bucket}:${ip}`;
   const now = Date.now();
-  const entry = rateLimitMap.get(ip);
+  const entry = rateLimitMap.get(key);
   if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
-    rateLimitMap.set(ip, { count: 1, windowStart: now });
+    rateLimitMap.set(key, { count: 1, windowStart: now });
     return false;
   }
   if (entry.count >= RATE_LIMIT_MAX_REQUESTS) return true;
@@ -38,12 +45,12 @@ function isRateLimitedInMemory(ip: string): boolean {
   return false;
 }
 
-export async function isRateLimited(ip: string): Promise<boolean> {
+export async function isRateLimited(bucket: RateLimitBucket, ip: string): Promise<boolean> {
   if (ratelimit) {
-    const { success } = await ratelimit.limit(ip);
+    const { success } = await ratelimit.limit(`${bucket}:${ip}`);
     return !success;
   }
-  return isRateLimitedInMemory(ip);
+  return isRateLimitedInMemory(bucket, ip);
 }
 
 // ---------------------------------------------------------------------------
