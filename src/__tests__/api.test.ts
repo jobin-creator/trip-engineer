@@ -107,6 +107,30 @@ describe("API input validation rules", () => {
     const mismatch = nights !== null && nights > 0 && nights !== selectedDays;
     expect(mismatch).toBe(false);
   });
+
+  // ── Refinement field ─────────────────────────────────────────────────────
+  it("caps refinement chips at 3 when more are submitted", () => {
+    const raw = ["a", "b", "c", "d", "e"];
+    const chips = Array.isArray(raw) ? raw.map(String).slice(0, 3) : [];
+    expect(chips).toHaveLength(3);
+    expect(chips).toEqual(["a", "b", "c"]);
+  });
+
+  it("defaults refinement to empty chips/freetext when not provided", () => {
+    const body: { refinement?: { chips?: unknown; freetext?: unknown } } = {};
+    const refinement = {
+      chips: Array.isArray(body.refinement?.chips)
+        ? (body.refinement!.chips as unknown[]).map(String).slice(0, 3)
+        : [],
+      freetext: (body.refinement?.freetext ?? "").toString().trim(),
+    };
+    expect(refinement).toEqual({ chips: [], freetext: "" });
+  });
+
+  it("produces a clean prompt (no refinement block) when refinement is empty", () => {
+    const prompt = buildPrompt({ ...EMPTY_PARAMS, destination: "Porto", days: 3 });
+    expect(prompt).not.toContain("requested these adjustments");
+  });
 });
 
 // ---------------------------------------------------------------------------

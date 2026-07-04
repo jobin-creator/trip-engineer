@@ -67,6 +67,7 @@ export type PromptParams = {
   beverages: string[];
   shopping: string;
   transport: string;
+  refinement: { chips: string[]; freetext: string };
 };
 
 export const EMPTY_PARAMS: PromptParams = {
@@ -87,11 +88,11 @@ export const EMPTY_PARAMS: PromptParams = {
   beverages: [],
   shopping: "",
   transport: "",
+  refinement: { chips: [], freetext: "" },
 };
 
-export function buildPrompt(params: PromptParams): string {
+function buildContextBlocks(params: PromptParams): { styleSection: string; travelSection: string } {
   const {
-    destination, days, interests, budget,
     departureCity, stayArea,
     arrivalDate, arrivalTime,
     departureDate, departureTime,
@@ -176,6 +177,98 @@ export function buildPrompt(params: PromptParams): string {
     ? `\nTraveller profile:\n${styleLines.map(l => `- ${l}`).join("\n")}\n`
     : "";
 
+  return { styleSection, travelSection };
+}
+
+function buildDayLabels(arrivalDate: string, days: number): string[] {
+  return Array.from({ length: days }, (_, i) => {
+    if (arrivalDate) {
+      const d = new Date(arrivalDate);
+      d.setDate(d.getDate() + i);
+      const label = d.toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short" });
+      return `Day ${i + 1} – ${label}`;
+    }
+    return `Day ${i + 1}`;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Draft itinerary — lightweight preview, structured JSON output
+// ---------------------------------------------------------------------------
+export type DraftItinerary = {
+  overview: string;
+  matrixMarkdown: string;
+  days: { title: string; date: string; paragraph: string; tags: string[] }[];
+};
+
+export const DRAFT_ITINERARY_SCHEMA = {
+  type: "object",
+  properties: {
+    overview: {
+      type: "string",
+      description: "Exactly 2 sentences summarising the whole trip. No heading.",
+    },
+    matrixMarkdown: {
+      type: "string",
+      description:
+        "A markdown table only: header row '| Day | Morning | Afternoon | Evening |', " +
+        "a separator row, then one row per day using the day labels supplied in the prompt. " +
+        "No text before or after the table.",
+    },
+    days: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Short theme for the day." },
+          date: { type: "string", description: "The day label exactly as supplied in the prompt." },
+          paragraph: { type: "string", description: "2 to 3 sentences on the day's theme/shape." },
+          tags: {
+            type: "array",
+            items: { type: "string" },
+            description: "3 to 5 place names only, no descriptions.",
+          },
+        },
+        required: ["title", "date", "paragraph", "tags"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["overview", "matrixMarkdown", "days"],
+  additionalProperties: false,
+} as const;
+
+export function buildDraftPrompt(params: PromptParams): string {
+  const { destination, days, interests, budget } = params;
+  const { styleSection, travelSection } = buildContextBlocks(params);
+  const dayLabels = buildDayLabels(params.arrivalDate, days);
+
+  return `You are Trip Engineer, an expert travel planner. Produce a lightweight DRAFT of a ${days}-day trip to ${destination} — not the full itinerary.
+
+Traveller preferences:
+- Interests: ${interests || "general sightseeing, local food, culture"}
+- Budget level: ${budget}
+${styleSection}${travelSection}
+Write:
+1. A 2-sentence overview of the whole trip (no heading).
+2. A summary matrix table with columns | Day | Morning | Afternoon | Evening | using these day labels in order: ${dayLabels.join(", ")}. Each cell 3–5 words.
+3. For each of the ${days} day(s) above, in order: one short paragraph (2–3 sentences) on that day's theme/shape, plus 3–5 highlight tags (place names only, no descriptions).
+
+Be specific with real place names. This is a rough sketch to react to, not an hour-by-hour plan — do not invent a detailed schedule.`;
+}
+
+export function buildPrompt(params: PromptParams): string {
+  const { destination, days, interests, budget, stayArea, arrivalDate, departureDate, departureCity, refinement } = params;
+
+  const { styleSection, travelSection } = buildContextBlocks(params);
+
+  const cappedChips = refinement.chips.slice(0, 3);
+  const refinementFreetext = refinement.freetext.trim();
+  const refinementSection = cappedChips.length > 0 || refinementFreetext
+    ? `\nThe user has reviewed a draft and requested these adjustments: ${cappedChips.join(", ")}. ${refinementFreetext}. Incorporate these into the full itinerary.\n`
+    : "";
+
   const travelMonth = arrivalDate
     ? new Date(arrivalDate).toLocaleString("en", { month: "long" })
     : "";
@@ -186,15 +279,7 @@ export function buildPrompt(params: PromptParams): string {
 - Flag any seasonal considerations: typhoon season, monsoon, extreme heat, major holidays that affect crowds or closures.
 - Keep this section concise — 4 to 6 bullet points.`;
 
-  const matrixDayLabels = Array.from({ length: days }, (_, i) => {
-    if (arrivalDate) {
-      const d = new Date(arrivalDate);
-      d.setDate(d.getDate() + i);
-      const label = d.toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short" });
-      return `Day ${i + 1} – ${label}`;
-    }
-    return `Day ${i + 1}`;
-  });
+  const matrixDayLabels = buildDayLabels(arrivalDate, days);
 
   const departureDayLabel = departureDate
     ? (() => {
@@ -218,7 +303,7 @@ Create a ${days}-day travel itinerary for ${destination}.
 Traveller preferences:
 - Interests: ${interests || "general sightseeing, local food, culture"}
 - Budget level: ${budget}
-${styleSection}${travelSection}
+${styleSection}${travelSection}${refinementSection}
 Format your response in this exact order:
 
 ## PART 1 — SUMMARY MATRIX

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { calcNights, buildStylePreview, StyleForm } from "@/lib/tripUtils";
+import { DraftItinerary } from "@/lib/routeUtils";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -53,6 +54,27 @@ const INITIAL_TRAVEL: TravelForm = {
 };
 
 type Tab = "trip" | "style" | "travel";
+type Stage = "idle" | "drafting" | "refining" | "streaming";
+
+const REFINEMENT_CHIP_OPTIONS = [
+  { value: "More food focus", label: "More food focus", icon: "🍽️" },
+  { value: "Add rainy day options", label: "Add rainy day options", icon: "🌧️" },
+  { value: "Make it more relaxed", label: "Make it more relaxed", icon: "☕" },
+  { value: "More culture / art", label: "More culture / art", icon: "🏛️" },
+  { value: "More shopping", label: "More shopping", icon: "🛍️" },
+  { value: "Travelling with kids", label: "Travelling with kids", icon: "👶" },
+  { value: "More walkable", label: "More walkable", icon: "🚶" },
+  { value: "Reduce costs", label: "Reduce costs", icon: "💰" },
+  { value: "Better evening options", label: "Better evening options", icon: "🌙" },
+  { value: "Stay closer to centre", label: "Stay closer to centre", icon: "📍" },
+];
+
+const STAGE_STEPS: { key: Stage; label: string }[] = [
+  { key: "idle", label: "Form" },
+  { key: "drafting", label: "Draft" },
+  { key: "refining", label: "Refine" },
+  { key: "streaming", label: "Full itinerary" },
+];
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -143,6 +165,170 @@ function CheckGroup({
 }
 
 // ---------------------------------------------------------------------------
+// Stage indicator — replaces the tab bar once the form has been submitted
+// ---------------------------------------------------------------------------
+function StageIndicator({ stage }: { stage: Stage }) {
+  const currentIndex = STAGE_STEPS.findIndex((s) => s.key === stage);
+  return (
+    <div className="stage-bar" role="status">
+      {STAGE_STEPS.map((s, i) => (
+        <span
+          key={s.key}
+          className={`stage-step ${i === currentIndex ? "stage-step-active" : i < currentIndex ? "stage-step-done" : ""}`}
+        >
+          {s.label}
+          {i < STAGE_STEPS.length - 1 && " →"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Draft card — collapsible per-day sketch
+// ---------------------------------------------------------------------------
+function DayDraftCard({
+  day,
+  expanded,
+  onToggle,
+}: {
+  day: DraftItinerary["days"][number];
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="day-sketch">
+      <button type="button" className="day-sketch-header" onClick={onToggle} aria-expanded={expanded}>
+        <span>{day.title} <span className="label-hint">— {day.date}</span></span>
+        <svg
+          className={`day-sketch-chevron ${expanded ? "day-sketch-chevron-open" : ""}`}
+          width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+        >
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+      <div className={`day-sketch-body${expanded ? "" : " day-sketch-collapsed"}`}>
+        <p>{day.paragraph}</p>
+        <div className="day-sketch-tags">
+          {day.tags.map((tag, i) => (
+            <span key={i} className="day-tag-pill">{tag}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DraftCard({
+  draft,
+  destination,
+  days,
+  budget,
+  expandedDays,
+  onToggleDay,
+  onStartOver,
+  onRefine,
+}: {
+  draft: DraftItinerary;
+  destination: string;
+  days: string;
+  budget: string;
+  expandedDays: boolean[];
+  onToggleDay: (index: number) => void;
+  onStartOver: () => void;
+  onRefine: () => void;
+}) {
+  return (
+    <div className="tab-panel">
+      <div className="result-header">
+        <h2>{destination} · {days} {parseInt(days, 10) === 1 ? "day" : "days"} · {budget}</h2>
+        <span className="tab-badge tab-badge-filled">Draft</span>
+      </div>
+      <p className="tab-intro">{draft.overview}</p>
+      <div className="markdown-body">
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.matrixMarkdown}</ReactMarkdown>
+      </div>
+      {draft.days.map((day, i) => (
+        <DayDraftCard key={i} day={day} expanded={!!expandedDays[i]} onToggle={() => onToggleDay(i)} />
+      ))}
+      <div className="draft-card-divider" />
+      <div className="tab-nav tab-nav-split">
+        <button type="button" className="back-btn" onClick={onStartOver}>← Start over</button>
+        <button type="button" className="submit-btn" onClick={onRefine}>Refine or build →</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Refinement card
+// ---------------------------------------------------------------------------
+function RefinementCard({
+  chips,
+  freetext,
+  onChipsChange,
+  onFreetextChange,
+  onBack,
+  onSkip,
+  onBuild,
+  loading,
+}: {
+  chips: string[];
+  freetext: string;
+  onChipsChange: (v: string[]) => void;
+  onFreetextChange: (v: string) => void;
+  onBack: () => void;
+  onSkip: () => void;
+  onBuild: () => void;
+  loading: boolean;
+}) {
+  const preview = [chips.join(", "), freetext.trim()].filter(Boolean).join(". ");
+
+  return (
+    <div className="tab-panel">
+      <div className="refine-title">Anything to change?</div>
+      <p className="tab-intro">Tap a suggestion or describe what you&rsquo;d like adjusted.</p>
+
+      <div className="field">
+        <CheckGroup
+          values={chips}
+          options={REFINEMENT_CHIP_OPTIONS}
+          max={3}
+          onChange={onChipsChange}
+          disabled={loading}
+        />
+      </div>
+
+      <div className="field">
+        <textarea
+          rows={2}
+          placeholder="e.g. Move Toledo to day 2, add more time for the Prado…"
+          value={freetext}
+          onChange={(e) => onFreetextChange(e.target.value)}
+          disabled={loading}
+        />
+      </div>
+
+      {preview && (
+        <div className="style-preview">
+          <div className="style-preview-label">What we&rsquo;ll send</div>
+          <p>{preview}</p>
+        </div>
+      )}
+
+      <div className="tab-nav tab-nav-split">
+        <button type="button" className="back-btn" onClick={onBack} disabled={loading}>← Back to draft</button>
+        <div className="tab-nav-actions">
+          <button type="button" className="secondary-btn" onClick={onSkip} disabled={loading}>Skip — use draft as-is</button>
+          <button type="button" className="submit-btn" onClick={onBuild} disabled={loading}>Build full itinerary →</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main page component
 // ---------------------------------------------------------------------------
 export default function Home() {
@@ -153,6 +339,13 @@ export default function Home() {
   const [itinerary, setItinerary] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>("");
+
+  // Draft & refinement flow
+  const [stage, setStage] = useState<Stage>("idle");
+  const [draft, setDraft] = useState<DraftItinerary | null>(null);
+  const [expandedDays, setExpandedDays] = useState<boolean[]>([]);
+  const [refinementChips, setRefinementChips] = useState<string[]>([]);
+  const [refinementFreetext, setRefinementFreetext] = useState("");
 
   // Derived
   const nights = calcNights(trip.arrivalDate, trip.departureDate);
@@ -201,9 +394,60 @@ export default function Home() {
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function buildFormRequestBody() {
+    return {
+      destination: trip.destination,
+      days: parseInt(trip.days, 10),
+      interests: trip.interests,
+      budget: trip.budget,
+      arrivalDate: trip.arrivalDate,
+      departureDate: trip.departureDate,
+      departureCity: travel.departureCity,
+      stayArea: travel.stayArea,
+      arrivalTime: travel.arrivalTime,
+      departureTime: travel.departureTime,
+      // Style profile
+      groupType: style.groupType,
+      pace: style.pace,
+      atmosphere: style.atmosphere,
+      diningStyle: style.diningStyle,
+      beverages: style.beverages,
+      shopping: style.shopping,
+      transport: style.transport,
+    };
+  }
+
+  async function handleDraftSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (dateError) return;
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await fetch("/api/draft-itinerary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildFormRequestBody()),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error ?? `Request failed (${response.status})`);
+      }
+
+      const data: DraftItinerary = await response.json();
+      setDraft(data);
+      setExpandedDays(data.days.map((_, i) => i < 2));
+      setStage("drafting");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleBuildFull(skip: boolean) {
+    setStage("streaming");
     setError("");
     setItinerary("");
     setLoading(true);
@@ -213,24 +457,10 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          destination: trip.destination,
-          days: parseInt(trip.days, 10),
-          interests: trip.interests,
-          budget: trip.budget,
-          arrivalDate: trip.arrivalDate,
-          departureDate: trip.departureDate,
-          departureCity: travel.departureCity,
-          stayArea: travel.stayArea,
-          arrivalTime: travel.arrivalTime,
-          departureTime: travel.departureTime,
-          // Style profile
-          groupType: style.groupType,
-          pace: style.pace,
-          atmosphere: style.atmosphere,
-          diningStyle: style.diningStyle,
-          beverages: style.beverages,
-          shopping: style.shopping,
-          transport: style.transport,
+          ...buildFormRequestBody(),
+          refinement: skip
+            ? { chips: [], freetext: "" }
+            : { chips: refinementChips, freetext: refinementFreetext.trim() },
         }),
       });
 
@@ -255,6 +485,19 @@ export default function Home() {
     }
   }
 
+  function toggleDay(index: number) {
+    setExpandedDays((prev) => prev.map((v, i) => (i === index ? !v : v)));
+  }
+
+  function handleDiscardDraft() {
+    setStage("idle");
+    setDraft(null);
+    setRefinementChips([]);
+    setRefinementFreetext("");
+    setExpandedDays([]);
+    setError("");
+  }
+
   function handleReset() {
     setItinerary("");
     setTrip(INITIAL_TRIP);
@@ -262,6 +505,11 @@ export default function Home() {
     setTravel(INITIAL_TRAVEL);
     setActiveTab("trip");
     setError("");
+    setStage("idle");
+    setDraft(null);
+    setRefinementChips([]);
+    setRefinementFreetext("");
+    setExpandedDays([]);
   }
 
   const hasResult = itinerary.length > 0;
@@ -285,7 +533,39 @@ export default function Home() {
 
       <main>
         <section className="form-card" aria-label="Trip planner">
-
+          {stage !== "idle" && <StageIndicator stage={stage} />}
+          {stage === "drafting" && draft && (
+            <DraftCard
+              draft={draft}
+              destination={trip.destination}
+              days={trip.days}
+              budget={trip.budget}
+              expandedDays={expandedDays}
+              onToggleDay={toggleDay}
+              onStartOver={handleDiscardDraft}
+              onRefine={() => setStage("refining")}
+            />
+          )}
+          {stage === "refining" && (
+            <RefinementCard
+              chips={refinementChips}
+              freetext={refinementFreetext}
+              onChipsChange={setRefinementChips}
+              onFreetextChange={setRefinementFreetext}
+              onBack={() => setStage("drafting")}
+              onSkip={() => handleBuildFull(true)}
+              onBuild={() => handleBuildFull(false)}
+              loading={loading}
+            />
+          )}
+          {stage === "streaming" && loading && !hasResult && (
+            <div className="stage-loading"><span className="spinner" aria-hidden="true" />Building your full itinerary…</div>
+          )}
+          {stage === "streaming" && !loading && error && (
+            <p className="error" role="alert">{error}</p>
+          )}
+          {stage === "idle" && (
+          <>
           {/* ── Tab bar ── */}
           <div className="tab-bar" role="tablist">
             <button role="tab" aria-selected={activeTab === "trip"}
@@ -312,7 +592,7 @@ export default function Home() {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} noValidate>
+          <form onSubmit={handleDraftSubmit} noValidate>
 
             {/* ══════════════════════════════════════
                 TAB 1 — Trip details
@@ -604,6 +884,8 @@ export default function Home() {
             )}
 
           </form>
+          </>
+          )}
         </section>
 
         {/* ── Result ── */}

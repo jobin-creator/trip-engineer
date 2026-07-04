@@ -282,6 +282,47 @@ button {
 }
 .reset-btn:hover { color: var(--text); border-color: var(--muted); }
 
+/* ── Stage indicator (replaces .tab-bar once the form is submitted) ── */
+.stage-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 14px 16px; border-bottom: 0.5px solid var(--border);
+  border-radius: 14px 14px 0 0; font-size: 13px; color: var(--muted);
+}
+.stage-step { color: var(--muted); }
+.stage-step-active { color: var(--text); font-weight: 500; }
+.stage-step-done { color: var(--success); }
+
+/* ── Draft card — day sketches ── */
+.day-sketch { border: 0.5px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; }
+.day-sketch-header {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 12px 14px; background: none; border: none; cursor: pointer;
+  font-size: 14px; font-weight: 500; color: var(--text); font-family: var(--font); text-align: left;
+}
+.day-sketch-chevron { transition: transform 0.15s; flex-shrink: 0; stroke: var(--muted); }
+.day-sketch-chevron-open { transform: rotate(180deg); }
+.day-sketch-body { padding: 0 14px 14px; }
+.day-sketch-collapsed { display: none !important; }
+.day-sketch-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.day-tag-pill {
+  display: inline-flex; align-items: center; font-size: 12px; padding: 3px 10px;
+  border-radius: 20px; background: var(--accent-light); color: var(--accent);
+}
+.draft-card-divider { border-top: 0.5px solid var(--border); margin: 1.25rem 0 1rem; }
+
+/* ── Refinement card ── */
+.refine-title { font-size: 17px; font-weight: 600; color: var(--text); }
+.secondary-btn {
+  padding: 11px 20px; font-size: 15px; font-weight: 500; font-family: var(--font);
+  color: var(--text); background: var(--surface); border: 0.5px solid var(--border);
+  border-radius: var(--radius); cursor: pointer; white-space: nowrap;
+}
+.secondary-btn:hover:not(:disabled) { border-color: var(--muted); }
+.tab-nav-actions { display: flex; gap: 10px; align-items: center; }
+
+/* ── Interim spinner while building the full itinerary ── */
+.stage-loading { display: flex; align-items: center; gap: 10px; padding: 1.5rem; font-size: 14px; color: var(--muted); }
+
 /* ── Markdown ── */
 .markdown-body h2 { font-size: 17px; font-weight: 600; margin: 1.5rem 0 0.6rem; color: var(--text); }
 .markdown-body h3 { font-size: 15px; font-weight: 600; margin: 1.1rem 0 0.4rem; color: var(--text); }
@@ -321,5 +362,7 @@ button {
   .pill { font-size: 12px; padding: 5px 11px; }
   .inline-warning { flex-wrap: wrap; }
   .fix-btn { margin-left: 0; margin-top: 4px; }
+  .tab-nav-actions { width: 100%; }
+  .tab-nav-actions .secondary-btn, .tab-nav-actions .submit-btn { flex: 1; justify-content: center; }
 }
 

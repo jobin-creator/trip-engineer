@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildPrompt, EMPTY_PARAMS, PromptParams } from "../lib/routeUtils";
+import { buildPrompt, buildDraftPrompt, EMPTY_PARAMS, PromptParams } from "../lib/routeUtils";
 
 describe("buildPrompt", () => {
 
@@ -179,6 +179,7 @@ describe("buildPrompt", () => {
       beverages: ["coffee", "wine"],
       shopping: "brands",
       transport: "transit",
+      refinement: { chips: [], freetext: "" },
     };
     const prompt = buildPrompt(madrid);
     expect(prompt).toContain("Madrid, Spain");
@@ -192,5 +193,74 @@ describe("buildPrompt", () => {
     expect(prompt).toContain("May");
     expect(prompt).toContain("Day 1 –");
     expect(prompt).toContain("Departure –");
+  });
+
+  // ── Refinement ───────────────────────────────────────────────────────────
+  it("omits refinement block when chips and freetext are both empty", () => {
+    const prompt = buildPrompt({ ...EMPTY_PARAMS, destination: "Lisbon", days: 3 });
+    expect(prompt).not.toContain("requested these adjustments");
+  });
+
+  it("includes refinement block when chips are present", () => {
+    const prompt = buildPrompt({
+      ...EMPTY_PARAMS, destination: "Lisbon", days: 3,
+      refinement: { chips: ["More food focus", "Reduce costs"], freetext: "" },
+    });
+    expect(prompt).toContain("requested these adjustments");
+    expect(prompt).toContain("More food focus, Reduce costs");
+  });
+
+  it("includes refinement block when only freetext is present", () => {
+    const prompt = buildPrompt({
+      ...EMPTY_PARAMS, destination: "Lisbon", days: 3,
+      refinement: { chips: [], freetext: "Move Toledo to day 2" },
+    });
+    expect(prompt).toContain("requested these adjustments");
+    expect(prompt).toContain("Move Toledo to day 2");
+  });
+
+  it("includes both chips and freetext together in the refinement block", () => {
+    const prompt = buildPrompt({
+      ...EMPTY_PARAMS, destination: "Lisbon", days: 3,
+      refinement: { chips: ["More culture / art"], freetext: "Add more time for museums" },
+    });
+    expect(prompt).toContain("More culture / art");
+    expect(prompt).toContain("Add more time for museums");
+  });
+
+  it("caps refinement chips at 3 even if more are passed in", () => {
+    const prompt = buildPrompt({
+      ...EMPTY_PARAMS, destination: "Lisbon", days: 3,
+      refinement: { chips: ["a", "b", "c", "d", "e"], freetext: "" },
+    });
+    expect(prompt).toContain("a, b, c");
+    expect(prompt).not.toContain("c, d");
+  });
+
+  it("places the refinement block after the traveller profile section", () => {
+    const prompt = buildPrompt({
+      ...EMPTY_PARAMS, destination: "Lisbon", days: 3, groupType: "couple",
+      refinement: { chips: ["More walkable"], freetext: "" },
+    });
+    expect(prompt.indexOf("Traveller profile:")).toBeLessThan(prompt.indexOf("requested these adjustments"));
+  });
+});
+
+describe("buildDraftPrompt", () => {
+  it("includes destination, day count, and budget", () => {
+    const prompt = buildDraftPrompt({ ...EMPTY_PARAMS, destination: "Porto, Portugal", days: 3, budget: "budget" });
+    expect(prompt).toContain("Porto, Portugal");
+    expect(prompt).toContain("3-day");
+    expect(prompt).toContain("budget");
+  });
+
+  it("does not contain the full itinerary's day-by-day-detail heading", () => {
+    const prompt = buildDraftPrompt({ ...EMPTY_PARAMS, destination: "Porto, Portugal", days: 3 });
+    expect(prompt).not.toContain("PART 2 — DAY-BY-DAY DETAIL");
+  });
+
+  it("includes the day labels in order", () => {
+    const prompt = buildDraftPrompt({ ...EMPTY_PARAMS, destination: "Porto, Portugal", days: 2 });
+    expect(prompt).toContain("Day 1, Day 2");
   });
 });

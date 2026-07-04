@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 // ---------------------------------------------------------------------------
 // Rate limiter and prompt builder — imported from shared utils
 // ---------------------------------------------------------------------------
-import { isRateLimited, buildPrompt, rateLimitMap } from "@/lib/routeUtils";
+import { isRateLimited, buildPrompt, rateLimitMap, PromptParams } from "@/lib/routeUtils";
 
 const anthropic = new Anthropic();
 
@@ -37,25 +37,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let params: {
-    destination: string;
-    days: number;
-    interests: string;
-    budget: string;
-    departureCity: string;
-    stayArea: string;
-    arrivalDate: string;
-    arrivalTime: string;
-    departureDate: string;
-    departureTime: string;
-    groupType: string;
-    pace: string;
-    atmosphere: string[];
-    diningStyle: string;
-    beverages: string[];
-    shopping: string;
-    transport: string;
-  };
+  let params: PromptParams;
 
   try {
     const body = await request.json();
@@ -77,6 +59,12 @@ export async function POST(request: NextRequest) {
       beverages: Array.isArray(body.beverages) ? body.beverages.map(String) : [],
       shopping: (body.shopping ?? "").trim(),
       transport: (body.transport ?? "").trim(),
+      refinement: {
+        chips: Array.isArray(body.refinement?.chips)
+          ? body.refinement.chips.map(String).slice(0, 3)
+          : [],
+        freetext: (body.refinement?.freetext ?? "").trim(),
+      },
     };
   } catch {
     return new Response(JSON.stringify({ error: "Invalid request body." }), {
