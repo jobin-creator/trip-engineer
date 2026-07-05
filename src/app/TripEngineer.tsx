@@ -862,7 +862,7 @@ export default function Home() {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
                   <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
                 </svg>
-                <span>Claude will include weather tips and seasonal advice based on your destination and travel dates.</span>
+                <span>We&rsquo;ll include weather tips and seasonal advice based on your destination and travel dates.</span>
               </div>
 
               <div className="tab-nav tab-nav-split">
@@ -894,7 +894,10 @@ export default function Home() {
           <section className="result" aria-label="Generated itinerary" aria-live="polite">
             <div className="result-header">
               <h2>Your itinerary</h2>
-              <button className="reset-btn" onClick={handleReset}>Start over</button>
+              <div className="result-header-actions no-print">
+                <button type="button" className="reset-btn" onClick={() => window.print()}>Print / Save PDF</button>
+                <button type="button" className="reset-btn" onClick={handleReset}>Start over</button>
+              </div>
             </div>
             <div className="markdown-body">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{itinerary}</ReactMarkdown>
