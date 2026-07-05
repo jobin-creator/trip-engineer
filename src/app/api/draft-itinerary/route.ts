@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import {
   isRateLimited,
   buildDraftPrompt,
+  buildDraftSystemPrompt,
   DRAFT_ITINERARY_SCHEMA,
   DraftItinerary,
   PromptParams,
@@ -11,12 +12,15 @@ import {
 const anthropic = new Anthropic();
 
 // Draft output is a fraction of the full itinerary's size (no day-by-day
-// detail, no weather/getting-there sections) — much smaller token/time budget.
+// detail, no weather/getting-there sections, no matrix table) — smaller
+// token/time budget than the full endpoint, but with the same measured
+// ~25-33 tokens/sec margin methodology (worst case DRAFT_MAX_TOKENS_CAP at
+// 25 tok/s is ~88s, so give real headroom above that rather than guessing).
 const DRAFT_BASE_MAX_TOKENS = 300;
 const DRAFT_MAX_TOKENS_PER_DAY = 150;
 const DRAFT_MAX_TOKENS_CAP = 2200;
-const DRAFT_TIMEOUT_MS = 45 * 1000;
-export const maxDuration = 60;
+const DRAFT_TIMEOUT_MS = 100 * 1000;
+export const maxDuration = 130;
 
 // ---------------------------------------------------------------------------
 // POST /api/draft-itinerary
@@ -83,6 +87,7 @@ export async function POST(request: NextRequest) {
       {
         model: "claude-sonnet-4-5",
         max_tokens: maxTokens,
+        system: buildDraftSystemPrompt(),
         messages: [{ role: "user", content: buildDraftPrompt(params) }],
         output_config: { format: { type: "json_schema", schema: DRAFT_ITINERARY_SCHEMA } },
       },

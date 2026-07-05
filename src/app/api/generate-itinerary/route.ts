@@ -4,7 +4,14 @@ import { NextRequest } from "next/server";
 // ---------------------------------------------------------------------------
 // Rate limiter and prompt builder — imported from shared utils
 // ---------------------------------------------------------------------------
-import { isRateLimited, buildPrompt, rateLimitMap, PromptParams } from "@/lib/routeUtils";
+import {
+  isRateLimited,
+  buildPrompt,
+  buildSystemPrompt,
+  rateLimitMap,
+  PromptParams,
+  MAX_REFINEMENT_FREETEXT_LENGTH,
+} from "@/lib/routeUtils";
 
 const anthropic = new Anthropic();
 
@@ -63,7 +70,7 @@ export async function POST(request: NextRequest) {
         chips: Array.isArray(body.refinement?.chips)
           ? body.refinement.chips.map(String).slice(0, 3)
           : [],
-        freetext: (body.refinement?.freetext ?? "").trim(),
+        freetext: (body.refinement?.freetext ?? "").trim().slice(0, MAX_REFINEMENT_FREETEXT_LENGTH),
       },
     };
   } catch {
@@ -95,6 +102,7 @@ export async function POST(request: NextRequest) {
           {
             model: "claude-sonnet-4-5",
             max_tokens: maxTokens,
+            system: buildSystemPrompt(),
             messages: [{ role: "user", content: buildPrompt(params) }],
           },
           { signal: abortController.signal }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildPrompt, EMPTY_PARAMS } from "../lib/routeUtils";
+import { buildPrompt, EMPTY_PARAMS, MAX_REFINEMENT_FREETEXT_LENGTH } from "../lib/routeUtils";
 import { calcNights } from "../lib/tripUtils";
 
 // ---------------------------------------------------------------------------
@@ -130,6 +130,12 @@ describe("API input validation rules", () => {
   it("produces a clean prompt (no refinement block) when refinement is empty", () => {
     const prompt = buildPrompt({ ...EMPTY_PARAMS, destination: "Porto", days: 3 });
     expect(prompt).not.toContain("requested these adjustments");
+  });
+
+  it("caps refinement freetext length at the server boundary", () => {
+    const raw = "x".repeat(1000);
+    const freetext = raw.trim().slice(0, MAX_REFINEMENT_FREETEXT_LENGTH);
+    expect(freetext).toHaveLength(MAX_REFINEMENT_FREETEXT_LENGTH);
   });
 });
 

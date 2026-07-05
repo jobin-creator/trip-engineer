@@ -56,6 +56,9 @@ const INITIAL_TRAVEL: TravelForm = {
 type Tab = "trip" | "style" | "travel";
 type Stage = "idle" | "drafting" | "refining" | "streaming";
 
+// Keep in sync with MAX_REFINEMENT_FREETEXT_LENGTH in src/lib/routeUtils.ts
+const REFINEMENT_FREETEXT_MAX_LENGTH = 500;
+
 const REFINEMENT_CHIP_OPTIONS = [
   { value: "More food focus", label: "More food focus", icon: "🍽️" },
   { value: "Add rainy day options", label: "Add rainy day options", icon: "🌧️" },
@@ -246,9 +249,6 @@ function DraftCard({
         <span className="tab-badge tab-badge-filled">Draft</span>
       </div>
       <p className="tab-intro">{draft.overview}</p>
-      <div className="markdown-body">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.matrixMarkdown}</ReactMarkdown>
-      </div>
       {draft.days.map((day, i) => (
         <DayDraftCard key={i} day={day} expanded={!!expandedDays[i]} onToggle={() => onToggleDay(i)} />
       ))}
@@ -305,6 +305,7 @@ function RefinementCard({
           rows={2}
           placeholder="e.g. Move Toledo to day 2, add more time for the Prado…"
           value={freetext}
+          maxLength={REFINEMENT_FREETEXT_MAX_LENGTH}
           onChange={(e) => onFreetextChange(e.target.value)}
           disabled={loading}
         />
