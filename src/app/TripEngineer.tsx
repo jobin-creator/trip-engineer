@@ -524,10 +524,10 @@ export default function Home() {
       <header className="header">
         <div className="logo">
           <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <circle cx="14" cy="14" r="13" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M9 19 L14 8 L19 19 M11 15.5 H17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="14" cy="14" r="9.5" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M14 8 L16 13 L21 14 L16 15 L14 20 L12 15 L7 14 L12 13 Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
           </svg>
-          <span>Trip Engineer</span>
+          <span>TripWizard</span>
         </div>
         <p className="tagline">AI-powered travel itineraries</p>
       </header>
