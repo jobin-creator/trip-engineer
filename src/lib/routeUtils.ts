@@ -47,8 +47,16 @@ function isRateLimitedInMemory(bucket: RateLimitBucket, ip: string): boolean {
 
 export async function isRateLimited(bucket: RateLimitBucket, ip: string): Promise<boolean> {
   if (ratelimit) {
-    const { success } = await ratelimit.limit(`${bucket}:${ip}`);
-    return !success;
+    try {
+      const { success } = await ratelimit.limit(`${bucket}:${ip}`);
+      return !success;
+    } catch (error) {
+      // Upstash unreachable (DNS failure, network error, outage, etc.) —
+      // degrade to the in-memory limiter rather than letting an infra
+      // problem with the rate limiter take down the whole endpoint.
+      console.error("Upstash rate limiter unreachable, falling back to in-memory:", error);
+      return isRateLimitedInMemory(bucket, ip);
+    }
   }
   return isRateLimitedInMemory(bucket, ip);
 }
