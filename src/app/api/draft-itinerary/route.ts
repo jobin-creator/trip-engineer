@@ -16,9 +16,11 @@ const anthropic = new Anthropic();
 // token/time budget than the full endpoint, but with the same measured
 // ~25-33 tokens/sec margin methodology (worst case DRAFT_MAX_TOKENS_CAP at
 // 25 tok/s is ~88s, so give real headroom above that rather than guessing).
-const DRAFT_BASE_MAX_TOKENS = 300;
-const DRAFT_MAX_TOKENS_PER_DAY = 150;
-const DRAFT_MAX_TOKENS_CAP = 2200;
+// Scaled up ~30% from the original claude-sonnet-4-5 numbers for
+// claude-sonnet-5-5's newer, less efficient tokenizer.
+const DRAFT_BASE_MAX_TOKENS = 390;
+const DRAFT_MAX_TOKENS_PER_DAY = 195;
+const DRAFT_MAX_TOKENS_CAP = 2860;
 const DRAFT_TIMEOUT_MS = 100 * 1000;
 export const maxDuration = 130;
 
@@ -85,11 +87,17 @@ export async function POST(request: NextRequest) {
 
     const message = await anthropic.messages.create(
       {
-        model: "claude-sonnet-4-5",
+        model: "claude-sonnet-5-5",
         max_tokens: maxTokens,
         system: buildDraftSystemPrompt(),
         messages: [{ role: "user", content: buildDraftPrompt(params) }],
-        output_config: { format: { type: "json_schema", schema: DRAFT_ITINERARY_SCHEMA } },
+        output_config: {
+          // Thinking defaults to adaptive at "high" effort on this model;
+          // "low" keeps latency/cost close to the non-thinking behaviour
+          // this budget and timeout were originally tuned around.
+          effort: "low",
+          format: { type: "json_schema", schema: DRAFT_ITINERARY_SCHEMA },
+        },
       },
       { signal: abortController.signal }
     );

@@ -15,13 +15,15 @@ import {
 
 const anthropic = new Anthropic();
 
-// Observed generation speed on claude-sonnet-4-5 is ~33 tokens/sec for this
+// Observed generation speed on claude-sonnet-4-5 was ~33 tokens/sec for this
 // prompt style — a real 3-day request took 45s to produce ~1,500 of a
-// possible 4,096 tokens. These numbers keep worst-case generation time
-// under STREAM_TIMEOUT_MS even at a conservative ~25 tokens/sec.
-const BASE_MAX_TOKENS = 1400; // covers summary matrix, weather, getting-there
-const MAX_TOKENS_PER_DAY = 650; // per day-by-day detail section
-const MAX_TOKENS_CAP = 5000; // ceiling so trips >14 days can't blow the timeout
+// possible 4,096 tokens. claude-sonnet-5-5 uses a newer tokenizer that takes
+// ~30% more tokens for the same text, so these budgets are scaled up from
+// the original claude-sonnet-4-5 numbers to keep the same effective content
+// capacity; re-measure if trips start getting cut short.
+const BASE_MAX_TOKENS = 1800; // covers summary matrix, weather, getting-there
+const MAX_TOKENS_PER_DAY = 850; // per day-by-day detail section
+const MAX_TOKENS_CAP = 6500; // ceiling so trips >14 days can't blow the timeout
 
 const STREAM_TIMEOUT_MS = 200 * 1000;
 
@@ -100,8 +102,12 @@ export async function POST(request: NextRequest) {
 
         const anthropicStream = anthropic.messages.stream(
           {
-            model: "claude-sonnet-4-5",
+            model: "claude-sonnet-5-5",
             max_tokens: maxTokens,
+            // Thinking defaults to adaptive at "high" effort on this model;
+            // "low" keeps latency/cost close to the non-thinking behaviour
+            // this budget and timeout were originally tuned around.
+            output_config: { effort: "low" },
             system: buildSystemPrompt(),
             messages: [{ role: "user", content: buildPrompt(params) }],
           },
